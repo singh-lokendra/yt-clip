@@ -44,3 +44,7 @@ brew install yt-dlp ffmpeg deno
 curl -fsSL https://raw.githubusercontent.com/singh-lokendra/yt-clip/master/bin/yt-clip -o /usr/local/bin/yt-clip
 chmod +x /usr/local/bin/yt-clip
 ```
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
