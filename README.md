@@ -31,11 +31,14 @@ yt-clip ~/Movies/talk.mkv 1:02:10 1:05:00 talk-part2
 
 Local files are cut directly with ffmpeg (H.264 + AAC, frame-accurate). For URLs:
 
+0. If `/tmp/yt-clip/<video-id>.mp4` exists from an earlier full download, cuts the clip from it
+   and downloads nothing.
 1. Tries `yt-dlp --download-sections`, which fetches only the requested range.
 2. Checks the result's duration with `ffprobe`. If the section download failed or wrote an empty
    file (this happens for livestreams YouTube is still processing, `live_status=post_live`), it
-   downloads the full stream with yt-dlp's native downloader into a temp dir and cuts the clip
-   locally with ffmpeg (H.264 + AAC). The temp download is removed on exit.
+   downloads the full stream with yt-dlp's native downloader to `/tmp/yt-clip/<video-id>.mp4`
+   and cuts the clip locally with ffmpeg (H.264 + AAC). The full video is kept there for later
+   runs; macOS clears `/tmp` on reboot.
 
 ## Manual install
 

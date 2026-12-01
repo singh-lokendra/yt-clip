@@ -3,11 +3,12 @@
 #
 # Local files are cut directly with ffmpeg. For URLs it tries yt-dlp --download-sections first. That fails (or writes an empty file) for
 # livestreams YouTube is still processing ("post_live"), so on failure it downloads the
-# full stream with yt-dlp's native downloader and cuts the clip locally with ffmpeg.
+# full stream with yt-dlp's native downloader into /tmp/yt-clip/<video-id>.mp4 and cuts the
+# clip locally with ffmpeg. A video already in /tmp/yt-clip is cut from there without downloading.
 
 set -euo pipefail
 
-VERSION=0.2.0
+VERSION=0.3.0
 
 usage() {
   cat <<'USAGE'
@@ -100,6 +101,20 @@ fi
 
 rm -f "$out"
 
+# Full downloads are cached as $CACHE_DIR/<video-id>.mp4 and reused on later runs.
+CACHE_DIR=/tmp/yt-clip
+vid=$(yt-dlp --no-warnings --print id "$url" 2>/dev/null | head -n1 || true)
+[[ "$vid" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Could not read the video id for $url" >&2; exit 1; }
+cached="$CACHE_DIR/$vid.mp4"
+
+if [[ -s "$cached" ]]; then
+  echo "==> Using cached full video $cached ($start -> $end)"
+  cut_clip "$cached"
+  valid_clip "$out" || { echo "Clip looks wrong; check $out" >&2; exit 1; }
+  echo "==> Done: $out"
+  exit 0
+fi
+
 echo "==> Trying direct section download ($start -> $end)"
 if yt-dlp --force-overwrites --force-keyframes-at-cuts \
      --download-sections "*$start-$end" \
@@ -110,12 +125,14 @@ fi
 
 echo "==> Direct section download failed; downloading full stream and cutting locally"
 rm -f "$out"
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$CACHE_DIR"
 
-yt-dlp -N 8 -f "bv*+ba/b" --merge-output-format mp4 -o "$tmp/full.%(ext)s" "$url"
+# yt-dlp only creates $cached once the download and merge finish, so a partial run never
+# leaves a file that a later run would mistake for a complete one.
+yt-dlp -N 8 -f "bv*+ba/b" --merge-output-format mp4 -o "$CACHE_DIR/$vid.%(ext)s" "$url"
+echo "==> Cached full video at $cached"
 
-cut_clip "$tmp/full.mp4"
+cut_clip "$cached"
 
 valid_clip "$out" || { echo "Clip looks wrong; check $out" >&2; exit 1; }
 echo "==> Done: $out"
