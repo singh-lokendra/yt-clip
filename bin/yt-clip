@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Cut a clip out of a YouTube video or a local video file.
 #
-# Local files are cut directly with ffmpeg. For URLs it tries yt-dlp --download-sections first. That fails (or writes an empty file) for
-# livestreams YouTube is still processing ("post_live"), so on failure it downloads the
-# full stream with yt-dlp's native downloader into /tmp/yt-clip/<video-id>.mp4 and cuts the
-# clip locally with ffmpeg. A video already in /tmp/yt-clip is cut from there without downloading.
+# Local files are cut directly with ffmpeg. For URLs it downloads the full video with yt-dlp's
+# native downloader into /tmp/yt-clip/<video-id>.mp4 (no streaming of just the section) and
+# cuts the clip locally with ffmpeg. A video already in /tmp/yt-clip is cut from there without
+# downloading.
 
 set -euo pipefail
 
-VERSION=0.3.0
+VERSION=0.4.0
 
 usage() {
   cat <<'USAGE'
@@ -108,31 +108,22 @@ vid=$(yt-dlp --no-warnings --print id "$url" 2>/dev/null | head -n1 || true)
 cached="$CACHE_DIR/$vid.mp4"
 
 if [[ -s "$cached" ]]; then
-  echo "==> Using cached full video $cached ($start -> $end)"
-  cut_clip "$cached"
-  valid_clip "$out" || { echo "Clip looks wrong; check $out" >&2; exit 1; }
-  echo "==> Done: $out"
-  exit 0
+  echo "==> Using cached full video $cached"
+else
+  echo "==> Downloading full video to $cached"
+  mkdir -p "$CACHE_DIR"
+  # yt-dlp only creates $cached once the download and merge finish, so a partial run never
+  # leaves a file that a later run would mistake for a complete one.
+  yt-dlp -N 8 -f "bv*+ba/b" --merge-output-format mp4 -o "$CACHE_DIR/$vid.%(ext)s" "$url"
+  [[ -s "$cached" ]] || { echo "Download did not produce $cached" >&2; exit 1; }
 fi
 
-echo "==> Trying direct section download ($start -> $end)"
-if yt-dlp --force-overwrites --force-keyframes-at-cuts \
-     --download-sections "*$start-$end" \
-     --merge-output-format mp4 -o "$name.%(ext)s" "$url" && valid_clip "$out"; then
-  echo "==> Done: $out"
-  exit 0
-fi
+src_d=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$cached" 2>/dev/null || true)
+[[ "$src_d" =~ ^[0-9.]+$ ]] || { echo "Not a readable video: $cached" >&2; exit 1; }
+awk -v d="$src_d" -v e="$end_s" 'BEGIN { exit !(e <= d + 1) }' ||
+  { echo "End ($end) is past the end of the video (${src_d%.*}s)" >&2; exit 1; }
 
-echo "==> Direct section download failed; downloading full stream and cutting locally"
-rm -f "$out"
-mkdir -p "$CACHE_DIR"
-
-# yt-dlp only creates $cached once the download and merge finish, so a partial run never
-# leaves a file that a later run would mistake for a complete one.
-yt-dlp -N 8 -f "bv*+ba/b" --merge-output-format mp4 -o "$CACHE_DIR/$vid.%(ext)s" "$url"
-echo "==> Cached full video at $cached"
-
+echo "==> Cutting $start -> $end"
 cut_clip "$cached"
-
 valid_clip "$out" || { echo "Clip looks wrong; check $out" >&2; exit 1; }
 echo "==> Done: $out"
