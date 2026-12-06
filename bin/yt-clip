@@ -8,20 +8,26 @@
 
 set -euo pipefail
 
-VERSION=0.4.0
+VERSION=0.5.0
 
 usage() {
   cat <<'USAGE'
-Usage: yt-clip <url|file> <start> <end> [output-name]
+Usage: yt-clip <url|file> <start> <end> [name]
 
-  url|file     a YouTube (or any yt-dlp supported) URL, or a local video file
-  start/end    HH:MM:SS, MM:SS or seconds
-  output-name  without extension (default: clip-<start>-<end>)
+  url|file   a YouTube (or any yt-dlp supported) URL, or a local video file
+  start/end  HH:MM:SS, MM:SS or seconds
+  name       prefix for the output file (default: clip)
+
+The clip is written as <name>-<id>-<start>-<end>.mp4 in the current directory, where <id> is
+the video id (the file name for a local file) and the colons in the times become dots.
 
 Examples:
-  yt-clip "https://youtu.be/eJmpTKQHjP0" 00:34:00 00:38:30 spiritual-talk-clip
+  yt-clip "https://youtu.be/eJmpTKQHjP0" 00:34:00 00:38:30 spiritual-talk
+    -> spiritual-talk-eJmpTKQHjP0-00.34.00-00.38.30.mp4
   yt-clip "https://youtu.be/eJmpTKQHjP0" 34:00 38:30
-  yt-clip ~/Movies/talk.mkv 1:02:10 1:05:00 talk-part2
+    -> clip-eJmpTKQHjP0-34.00-38.30.mp4
+  yt-clip ~/Movies/talk.mkv 1:02:10 1:05:00 part2
+    -> part2-talk-1.02.10-1.05.00.mp4
 USAGE
 }
 
@@ -36,8 +42,10 @@ if [[ $# -lt 3 ]]; then
 fi
 
 url=$1 start=$2 end=$3
-name=${4:-clip-${start//:/}-${end//:/}}
-out="$name.mp4"
+name=${4:-clip}
+name=${name%.mp4}
+name=${name//\//-}
+[[ -n "$name" ]] || { echo "Name must not be empty" >&2; exit 1; }
 
 local_file=false
 if [[ -f "$url" ]]; then
@@ -67,6 +75,9 @@ end_s=$(to_seconds "$end")
 duration=$((end_s - start_s))
 ((duration > 0)) || { echo "End must be after start" >&2; exit 1; }
 
+# Output: <name>-<id>-<start>-<end>.mp4, with the times as typed and ':' turned into '.'.
+out_name() { out="$name-$1-${start//:/.}-${end//:/.}.mp4"; }
+
 # A clip is valid if its duration is within 2s of what we asked for.
 valid_clip() {
   local d
@@ -83,6 +94,8 @@ cut_clip() {
 }
 
 if $local_file; then
+  base=$(basename "$url")
+  out_name "${base%.*}"
   in_abs=$(cd "$(dirname "$url")" && pwd)/$(basename "$url")
   out_abs=$(pwd)/$out
   [[ "$in_abs" != "$out_abs" ]] || { echo "Output would overwrite the input; pass a different output-name" >&2; exit 1; }
@@ -99,13 +112,13 @@ if $local_file; then
   exit 0
 fi
 
-rm -f "$out"
-
 # Full downloads are cached as $CACHE_DIR/<video-id>.mp4 and reused on later runs.
 CACHE_DIR=/tmp/yt-clip
 vid=$(yt-dlp --no-warnings --print id "$url" 2>/dev/null | head -n1 || true)
 [[ "$vid" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Could not read the video id for $url" >&2; exit 1; }
 cached="$CACHE_DIR/$vid.mp4"
+out_name "$vid"
+rm -f "$out"
 
 if [[ -s "$cached" ]]; then
   echo "==> Using cached full video $cached"

@@ -12,19 +12,26 @@ it to solve YouTube's JS challenges).
 ## Usage
 
 ```sh
-yt-clip <url|file> <start> <end> [output-name]
+yt-clip <url|file> <start> <end> [name]
 ```
 
 - `url|file`: a YouTube (or any yt-dlp supported) URL, or a path to a local video
 - `start` / `end`: `HH:MM:SS`, `MM:SS` or seconds
-- `output-name`: without extension (default `clip-<start>-<end>`); the clip is written as
-  `<output-name>.mp4` in the current directory
+- `name`: prefix for the output file (default `clip`)
+
+The clip is written to the current directory as `<name>-<id>-<start>-<end>.mp4`, where `<id>` is
+the video id (the file name, without extension, for a local file) and the colons in the times
+become dots:
 
 ```sh
-yt-clip "https://youtu.be/eJmpTKQHjP0" 00:34:00 00:38:30 spiritual-talk-clip
+yt-clip "https://youtu.be/eJmpTKQHjP0" 00:34:00 00:38:30 spiritual-talk
+# -> spiritual-talk-eJmpTKQHjP0-00.34.00-00.38.30.mp4
 yt-clip "https://youtu.be/eJmpTKQHjP0" 34:00 38:30
+# -> clip-eJmpTKQHjP0-34.00-38.30.mp4
 yt-clip "https://youtu.be/eJmpTKQHjP0" 2040 2310 talk
-yt-clip ~/Movies/talk.mkv 1:02:10 1:05:00 talk-part2
+# -> talk-eJmpTKQHjP0-2040-2310.mp4
+yt-clip ~/Movies/talk.mkv 1:02:10 1:05:00 part2
+# -> part2-talk-1.02.10-1.05.00.mp4
 ```
 
 ## How it works
